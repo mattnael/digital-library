@@ -15,6 +15,7 @@ import authRoutes from './routes/auth.routes.js';
 import { categoryListRouter, categoryCrudRouter } from './routes/category.routes.js';
 import contentRoutes from './routes/content.routes.js';
 import adminRoutes from './routes/admin.routes.js';
+import chatRoutes from './routes/chat.routes.js';
 import { metricsHandler } from './metrics.js';
 
 export function createApp() {
@@ -47,7 +48,7 @@ export function createApp() {
 
   app.use('/api/auth', authRoutes);
   // Jalur utama yang dipakai frontend...
-  app.use('/api', requireAuth, categoryListRouter, categoryCrudRouter, contentRoutes, adminRoutes);
+  app.use('/api', requireAuth, categoryListRouter, categoryCrudRouter, contentRoutes, adminRoutes, chatRoutes);
   // ...dan alias /api/categories/* sesuai kontrak handoff.
   app.use('/api/categories', requireAuth, categoryCrudRouter);
   app.get('/metrics', metricsHandler);

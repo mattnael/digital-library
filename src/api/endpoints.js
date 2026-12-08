@@ -39,3 +39,8 @@ export const adminApi = {
   activityLogs: (params) => api.get('/admin/activity-logs', { params }).then(unwrap),
   users: () => api.get('/admin/users').then(unwrap),
 };
+
+export const chatApi = {
+  // history: [{ role: 'user' | 'model', content }] untuk konteks percakapan.
+  send: (message, history = []) => api.post('/chat', { message, history }).then(unwrap),
+};

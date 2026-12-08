@@ -32,6 +32,9 @@ export function AuthProvider({ children }) {
     const data = await authApi.login(email, password, asAdmin);
     setAccessToken(data.accessToken);
     setUser(data.user);
+    // Status juga harus diubah di sini; tanpa ini ProtectedRoute masih
+    // membaca 'anonymous' dan melempar pengguna balik ke /login.
+    setStatus('authenticated');
     return data.user;
   }, []);
 
@@ -45,6 +48,9 @@ export function AuthProvider({ children }) {
     } finally {
       setAccessToken(null);
       setUser(null);
+      // Sesi sudah dicabut; status 'authenticated' yang menggantung membuat
+      // ProtectedRoute menganggap pengguna masih masuk.
+      setStatus('anonymous');
     }
   }, []);
 

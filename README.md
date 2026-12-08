@@ -37,6 +37,9 @@ Keputusan utama dan alasannya (satu baris per keputusan):
   admin; **log operasional** JSON (pino) ke stdout untuk koleksi Docker.
 - **Prometheus + Grafana opsional** lewat compose profile, tidak membebani
   startup default.
+- **Asisten AI via proxy server**: kunci Gemini hanya hidup di `.env` dan
+  dibaca API; frontend memanggil `/api/chat` dengan JWT biasa, jadi kunci
+  tidak pernah sampai ke browser dan ikut terlindungi rate limit.
 
 ## Menjalankan
 
@@ -68,6 +71,30 @@ npm install && npm run dev
 docker compose --profile monitoring up -d
 ```
 
+### Asisten AI (Gemini)
+
+Widget "Asisten Laras" tersedia di kanan bawah semua halaman pengguna.
+Asisten di-grounding ke katalog aktif (judul, jenis, penulis, mata kuliah),
+jadi rekomendasinya hanya judul yang benar-benar ada.
+
+Untuk mengaktifkan: ambil kunci API dari
+[Google AI Studio](https://aistudio.google.com/apikey), lalu isi di `.env`:
+
+```
+GEMINI_API_KEY=...          # wajib untuk fitur ini
+GEMINI_MODEL=gemini-3.5-flash   # opsional, ini bawaan
+```
+
+Kunci kosong tidak mengganggu aplikasi lain; `/api/chat` cukup membalas 503
+dan widget menampilkan pesan bahwa fitur belum dikonfigurasi. Mode dev sudah
+membaca `.env` yang sama (salin dari `.env.example`).
+
+Kunci gratis punya kuota per menit terbatas: layanan otomatis mencoba ulang
+sekali dengan backoff untuk 429/500/503, dan bila kuota tetap habis widget
+menampilkan pesan "sedang ramai" yang jujur. Untuk kapasitas lebih besar,
+aktifkan billing pada kunci atau set `GEMINI_MODEL=gemini-3.5-flash-lite`
+(di `.env`) yang punya kuota gratis lebih longgar.
+
 - Prometheus: http://localhost:9090 (target `api:3000/metrics`)
 - Grafana: http://localhost:3001 (login sesuai `.env`, datasource Prometheus
   sudah ter-provision otomatis)
@@ -96,6 +123,7 @@ Semua di bawah `/api`, kecuali auth dan health. Selain `/api/auth/*`,
 | PUT    | /contents/:id/status        | admin  | Aktifkan/nonaktifkan (`{ "isActive": true }`) |
 | DELETE | /contents/:id               | admin  | Soft delete (`is_active: false`)            |
 | GET    | /contents/:id/file          | user   | Streaming PDF/EPUB                          |
+| POST   | /chat                       | user   | Asisten AI (Gemini); butuh `GEMINI_API_KEY` di `.env`, rate limit 20/5 menit |
 | GET    | /admin/stats                | admin  | Jumlah konten per jenis + pengguna          |
 | GET    | /admin/activity-logs        | admin  | Log audit: filter `from`, `to`, `action`, `userId` + paginasi |
 | GET    | /admin/users                | admin  | Daftar pengguna (untuk filter log)          |

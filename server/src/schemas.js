@@ -118,6 +118,16 @@ export const activityLogQuerySchema = z.object({
   limit: z.preprocess((v) => v ?? 10, z.coerce.number().int().min(1).max(100)),
 });
 
+export const chatTurnSchema = z.object({
+  role: z.enum(['user', 'model']),
+  content: z.string().trim().min(1, 'Isi pesan tidak boleh kosong.').max(2000, 'Pesan maksimal 2000 karakter.'),
+});
+
+export const chatSchema = z.object({
+  message: z.string().trim().min(1, 'Pertanyaan wajib diisi.').max(2000, 'Pertanyaan maksimal 2000 karakter.'),
+  history: z.array(chatTurnSchema).max(20, 'Riwayat obrolan terlalu panjang.').default([]),
+});
+
 export function parseQuery(schema, rawQuery) {
   const result = schema.safeParse(rawQuery);
   if (!result.success) {

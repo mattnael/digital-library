@@ -63,6 +63,13 @@ export const config = {
     dir: read('UPLOAD_DIR') ?? 'uploads',
     maxMb: Number(read('MAX_UPLOAD_MB') ?? 25),
   },
+  // Kunci Gemini sengaja opsional saat boot: API tetap jalan tanpa .env AI,
+  // dan /api/chat membalas 503 sampai kunci diisi. gemini-2.5-flash sudah
+  // ditutup untuk pengguna baru (404 dari upstream, Desember 2026).
+  gemini: {
+    apiKey: read('GEMINI_API_KEY'),
+    model: read('GEMINI_MODEL') ?? 'gemini-3.5-flash',
+  },
   seed: {
     adminEmail: read('ADMIN_EMAIL') ?? 'admin@kampus.ac.id',
     adminPassword: isProd ? required('ADMIN_PASSWORD') : (read('ADMIN_PASSWORD') ?? 'Admin12345'),

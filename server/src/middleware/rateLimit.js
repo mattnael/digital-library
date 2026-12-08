@@ -33,3 +33,13 @@ export const registerLimiter = rateLimit({
   legacyHeaders: false,
   message: jsonMessage('Terlalu banyak pendaftaran dari perangkat ini. Coba lagi nanti.'),
 });
+
+// Berbeda dari limiter auth: panggilan chat yang berhasil tetap dihitung,
+// karena setiap panggilan memakai kuota Gemini yang berbayar.
+export const chatLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: jsonMessage('Terlalu banyak pesan dalam waktu singkat. Tunggu beberapa menit lagi.'),
+});

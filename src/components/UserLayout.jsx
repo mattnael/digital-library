@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ArrowUpRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import Chatbot from './Chatbot';
 
 export default function UserLayout({ children }) {
   const navigate = useNavigate();
@@ -42,6 +43,9 @@ export default function UserLayout({ children }) {
       <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full">
         {children}
       </main>
+
+      {/* Asisten AI mengambang, tersedia di semua halaman pengguna */}
+      <Chatbot />
     </div>
   );
 }
