@@ -25,13 +25,10 @@ const devSecret = () => randomBytes(32).toString('hex');
 
 // Nama POSTGRES_* adalah yang dipakai image postgres di container db; api
 // menerima .env yang sama via env_file, jadi ia menerima kedua nama ini.
-// DATABASE_URL (string koneksi Supabase) menggantikan kredensial per-kolom,
-// jadi wajib-nya DB_PASSWORD hanya berlaku saat URL itu tidak dipakai.
-const dbUrl = read('DATABASE_URL');
 const dbPassword =
   read('DB_PASSWORD') ?? read('POSTGRES_PASSWORD')
   ?? (isProd ? undefined : 'library_dev_password');
-if (isProd && !dbUrl && !dbPassword) {
+if (isProd && !dbPassword) {
   throw new Error('DB_PASSWORD atau POSTGRES_PASSWORD wajib diisi di .env');
 }
 
@@ -48,11 +45,6 @@ export const config = {
     // tanpa env agar tidak ada sandi bawaan yang published di git.
     password: dbPassword,
     name: read('DB_NAME') ?? read('POSTGRES_DB') ?? 'digital_library',
-    // Pool kecil itu wajib di serverless: tiap instance membawa pool sendiri
-    // dan transaction pooler (Supabase) menolak tumpukan koneksi besar.
-    url: dbUrl,
-    ssl: read('DB_SSL') === 'true',
-    poolMax: Number(read('DB_POOL_MAX') ?? 10),
   },
   jwt: {
     // Refresh tokens are opaque random strings (hashed in the DB), so only
@@ -67,21 +59,6 @@ export const config = {
     // requests, never to ordinary API calls.
     path: '/api/auth',
   },
-  // Driver supabase aktif saat kredensialnya diisi: filesystem serverless
-  // (Vercel) tidak persisten, berkas unggahan harus pindah ke object storage.
-  // Tanpa kredensial, unggahan tetap di disk seperti mode Docker lokal.
-  storage: {
-    driver: read('SUPABASE_URL') && read('SUPABASE_SERVICE_ROLE_KEY') ? 'supabase' : 'disk',
-    supabaseUrl: read('SUPABASE_URL') ?? '',
-    supabaseServiceKey: read('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-    bucket: read('SUPABASE_STORAGE_BUCKET') ?? 'dokumen',
-  },
-  // /metrics terbuka ke internet pada deployment Vercel; bearer token ini
-  // dipakai juga sebagai kredensial scrape job Grafana Cloud. Kosong untuk
-  // monitoring lokal, karena endpoint tidak diekspos ke publik.
-  metrics: {
-    token: read('METRICS_TOKEN'),
-  },
   upload: {
     dir: read('UPLOAD_DIR') ?? 'uploads',
     maxMb: Number(read('MAX_UPLOAD_MB') ?? 25),
@@ -95,18 +72,8 @@ export const config = {
   },
   seed: {
     adminEmail: read('ADMIN_EMAIL') ?? 'admin@kampus.ac.id',
-    // Sandi admin hanya dibutuhkan saat menjalankan seed (npm run seed), yang
-    // kini bisa dijalankan dari laptop ke database remote; tidak boleh wajib
-    // saat boot aplikasi di Vercel karena seed tidak jalan di sana.
-    adminPassword: read('ADMIN_PASSWORD') ?? 'Admin12345',
+    adminPassword: isProd ? required('ADMIN_PASSWORD') : (read('ADMIN_PASSWORD') ?? 'Admin12345'),
     adminName: read('ADMIN_NAME') ?? 'Admin Perpustakaan',
   },
   logLevel: read('LOG_LEVEL') ?? (isProd ? 'info' : 'debug'),
 };
-
-// Upload ke disk pasti gagal di serverless (filesystem hanya-baca); lebih
-// baik menolak boot dengan pesan jelas daripada gagal diam-diam saat admin
-// mencoba unggahan pertama kali.
-if (isProd && process.env.VERCEL && config.storage.driver !== 'supabase') {
-  throw new Error('SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY wajib diisi di Vercel untuk penyimpanan unggahan');
-}

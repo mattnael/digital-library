@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { pool } from './db.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { buildSamplePdf } from './samplePdf.js';
-import { saveUpload } from './services/storage.service.js';
 
 // Metadata entri contoh memakai karya nyata yang katalognya dapat diverifikasi
 // (pengarang, penerbit, tahun, ISBN); berkas PDF yang dilampirkan jelas
@@ -120,6 +122,7 @@ const VIDEOS = [
 ];
 
 async function storeSamplePdf(title) {
+  const fileName = `${randomUUID()}.pdf`;
   const pdf = buildSamplePdf(title, [
     'Dokumen contoh yang dihasilkan otomatis oleh server',
     'perpustakaan digital untuk keperluan demo katalog.',
@@ -130,10 +133,8 @@ async function storeSamplePdf(title) {
     'Ganti melalui panel admin (Manage Content > Edit) jika',
     'ingin memakai berkas sebenarnya.',
   ]);
-  // Berkas contoh lewat driver penyimpanan yang sama dengan unggahan admin,
-  // jadi seed bisa dijalankan dari laptop ke database + storage Supabase.
-  const stored = await saveUpload(pdf, 'application/pdf');
-  return { fileName: stored.storedName, size: stored.size };
+  writeFileSync(path.join(config.upload.dir, fileName), pdf);
+  return { fileName, size: pdf.length };
 }
 
 export async function runSeed() {
@@ -156,12 +157,6 @@ export async function runSeed() {
   }
 
   logger.info('Database kosong, menjalankan seed awal');
-
-  // Sandi lemah dilarang masuk database produksi meski sandi bawaan tidak
-  // lagi wajib saat boot (seed kini berjalan dari laptop via npm run seed).
-  if (!config.seed.adminPassword || (config.isProd && config.seed.adminPassword === 'Admin12345')) {
-    throw new Error('ADMIN_PASSWORD wajib diisi di .env sebelum seed ke database produksi');
-  }
 
   const passwordHash = await bcrypt.hash(config.seed.adminPassword, 12);
   await pool.query(

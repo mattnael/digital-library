@@ -9,7 +9,7 @@ import { upload } from '../middleware/upload.js';
 import { HttpError } from '../middleware/errors.js';
 import { contentSchema, contentListQuerySchema, parseQuery } from '../schemas.js';
 import { toContent, formatBytes } from '../services/content.service.js';
-import { isStoredFileName, removeStoredFile, saveUpload, openStoredFile, storageDriver } from '../services/storage.service.js';
+import { isStoredFileName, removeStoredFile } from '../services/storage.service.js';
 import { likePattern } from '../utils.js';
 
 const router = Router();
@@ -118,7 +118,6 @@ router.post(
     }
     await assertCategoriesExist(data.courseId, data.genreId);
 
-    const stored = req.file ? await saveUpload(req.file.buffer, req.file.mimetype) : null;
     try {
       const inserted = await pool.query(
         `INSERT INTO contents
@@ -140,10 +139,10 @@ router.post(
           data.durationMinutes,
           data.description,
           data.youtubeUrl,
-          stored ? stored.storedName : null,
+          req.file ? req.file.filename : null,
           req.file ? req.file.originalname : null,
-          stored ? stored.size : null,
-          stored ? path.extname(stored.storedName) : null,
+          req.file ? req.file.size : null,
+          req.file ? path.extname(req.file.filename) : null,
           data.courseId,
           data.genreId,
           req.user.id,
@@ -167,8 +166,8 @@ router.post(
       );
       res.status(201).json({ content: toContent(full.rows[0]) });
     } catch (err) {
-      if (stored) {
-        await removeStoredFile(stored.storedName).catch(() => {});
+      if (req.file) {
+        await removeStoredFile(req.file.filename).catch(() => {});
       }
       throw err;
     }
@@ -205,7 +204,6 @@ router.put(
     }
     await assertCategoriesExist(data.courseId, data.genreId);
 
-    const stored = req.file ? await saveUpload(req.file.buffer, req.file.mimetype) : null;
     let updated;
     if (req.file) {
       updated = await pool.query(
@@ -231,10 +229,10 @@ router.put(
           data.durationMinutes,
           data.description,
           data.youtubeUrl,
-          stored.storedName,
+          req.file.filename,
           req.file.originalname,
-          stored.size,
-          path.extname(stored.storedName),
+          req.file.size,
+          path.extname(req.file.filename),
           data.courseId,
           data.genreId,
           data.edition,
@@ -366,30 +364,14 @@ router.get('/contents/:id/file', requireAuth, async (req, res) => {
   });
 
   const isEpub = row.file_format === '.epub';
+  res.setHeader('Content-Type', isEpub ? 'application/epub+zip' : 'application/pdf');
   // Fixed content type plus nosniff: an uploaded file can never come back as
   // text/html, which closes the stored-XSS route through uploads.
-  const setFileHeaders = () => {
-    res.setHeader('Content-Type', isEpub ? 'application/epub+zip' : 'application/pdf');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader(
-      'Content-Disposition',
-      `${isEpub ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.file_name || 'dokumen')}`,
-    );
-  };
-
-  if (storageDriver() === 'supabase') {
-    const stream = await openStoredFile(row.file_path);
-    if (!stream) {
-      throw new HttpError(404, 'FILE_NOT_FOUND', 'Berkas tidak tersedia di penyimpanan.');
-    }
-    setFileHeaders();
-    // Objek terkorupsi atau koneksi terputus di tengah stream tidak boleh
-    // membuat request menggantung; koneksi klien ditutup apa adanya.
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
-    return;
-  }
-  setFileHeaders();
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Disposition',
+    `${isEpub ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.file_name || 'dokumen')}`,
+  );
   res.sendFile(row.file_path, { root: uploadsRoot });
 });
 

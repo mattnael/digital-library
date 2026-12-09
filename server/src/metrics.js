@@ -1,7 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import client from 'prom-client';
-import { config } from './config.js';
-import { HttpError } from './middleware/errors.js';
 
 client.collectDefaultMetrics({ prefix: 'digital_library_' });
 
@@ -25,26 +22,7 @@ export function httpMetrics() {
   };
 }
 
-// Endpoint metrik yang terbuka ke internet (deployment Vercel) wajib ber-bearer
-// token; Grafana Cloud juga menolak scrape job tanpa autentikasi. Perbandingan
-// lewat hash sha256 agar timing respons tidak membocorkan token karakter demi
-// karakter (timingSafeEqual menuntut panjang sama, hash menjaminnya).
-function authorizeMetrics(req) {
-  if (!config.metrics.token) {
-    return;
-  }
-  const header = req.headers.authorization ?? '';
-  const provided = createHash('sha256')
-    .update(header.startsWith('Bearer ') ? header.slice(7) : '')
-    .digest();
-  const expected = createHash('sha256').update(config.metrics.token).digest();
-  if (!timingSafeEqual(provided, expected)) {
-    throw new HttpError(401, 'UNAUTHENTICATED', 'Metrik memerlukan bearer token.');
-  }
-}
-
-export async function metricsHandler(req, res) {
-  authorizeMetrics(req);
+export async function metricsHandler(_req, res) {
   res.set('Content-Type', client.register.contentType);
   res.end(await client.register.metrics());
 }
