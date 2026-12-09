@@ -33,10 +33,14 @@ Keputusan utama dan alasannya (satu baris per keputusan):
 - **Berkas disajikan sebagai blob** dari frontend agar membawa `Authorization`;
   endpoint berkas memakai `root` option `res.sendFile` + allowlist nama berkas
   UUID (anti path traversal) dan `Content-Type` tetap + `nosniff` (anti stored XSS).
+- **Penyimpanan berkas dua driver dalam satu modul** (`services/storage.service.js`):
+  disk untuk Docker lokal, Supabase Storage untuk serverless (Vercel), dengan
+  nama berkas acak UUID dan endpoint berkas tetap auth-gated.
 - **Audit trail di database** (tabel `activity_logs`, append-only) untuk dashboard
   admin; **log operasional** JSON (pino) ke stdout untuk koleksi Docker.
-- **Prometheus + Grafana opsional** lewat compose profile, tidak membebani
-  startup default.
+- **Prometheus + Grafana terpisah dari aplikasi**: stack Docker di folder
+  `monitoring/` (tidak ikut ke deployment) dan versi cloud di Grafana Cloud
+  untuk deployment Vercel; model pull tetap sama (scrape `/metrics`).
 - **Asisten AI via proxy server**: kunci Gemini hanya hidup di `.env` dan
   dibaca API; frontend memanggil `/api/chat` dengan JWT biasa, jadi kunci
   tidak pernah sampai ke browser dan ikut terlindungi rate limit.
@@ -68,8 +72,20 @@ npm install && npm run dev
 ### Monitoring (opsional)
 
 ```bash
-docker compose --profile monitoring up -d
+docker compose -f monitoring/docker-compose.yml up -d
 ```
+
+Stack monitoring berdiri sendiri dan hanya bergabung ke jaringan aplikasi
+untuk scrape `api:3000/metrics`.
+
+### Deployment ke Vercel + Grafana Cloud (tanpa server sendiri)
+
+Panduan lengkap dua langkah terpisah:
+
+- [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md) — aplikasi (frontend + API)
+  ke Vercel dengan database & storage Supabase.
+- [docs/MONITORING-GRAFANA-CLOUD.md](docs/MONITORING-GRAFANA-CLOUD.md) —
+  monitoring ke Grafana Cloud (Prometheus hosted + dashboard).
 
 ### Asisten AI (Gemini)
 
@@ -128,7 +144,7 @@ Semua di bawah `/api`, kecuali auth dan health. Selain `/api/auth/*`,
 | GET    | /admin/activity-logs        | admin  | Log audit: filter `from`, `to`, `action`, `userId` + paginasi |
 | GET    | /admin/users                | admin  | Daftar pengguna (untuk filter log)          |
 | GET    | /health                     | publik | Healthcheck (ping database)                 |
-| GET    | /metrics                    | internal | Metrik Prometheus (tidak terekspos nginx) |
+| GET    | /metrics                    | internal | Metrik Prometheus; deployment publik wajib bearer token `METRICS_TOKEN` |
 
 ## Keamanan yang Diterapkan
 
@@ -151,14 +167,18 @@ Semua di bawah `/api`, kecuali auth dan health. Selain `/api/auth/*`,
 
 ```
 ├── db/init/01-schema.sql      # Skema + fungsi list_contents/list_activity_logs
-├── nginx/                     # Konfigurasi reverse proxy + SPA
-├── monitoring/                # Prometheus + provisioning Grafana (opsional)
+├── docs/                      # Panduan deploy Vercel + monitoring Grafana Cloud
+├── nginx/                     # Konfigurasi reverse proxy + SPA (mode Docker)
+├── monitoring/                # Prometheus + Grafana (compose terpisah, tidak ikut deploy)
 ├── server/                    # API Express
+│   ├── api/index.js           # Titik masuk Vercel (request handler)
+│   ├── vercel.json            # Routing Vercel untuk project API
 │   └── src/
 │       ├── middleware/        # auth, audit, rateLimit, upload, validate, errors
-│       ├── routes/            # auth, category, content, admin
-│       ├── services/          # token (rotasi refresh), storage, content
-│       └── seed.js            # Seed awal idempoten
+│       ├── routes/            # auth, category, content, admin, chat
+│       ├── services/          # token (rotasi refresh), storage (disk/Supabase), content
+│       └── seed.js            # Seed awal idempoten (npm run seed untuk remote)
+├── vercel.json                # Routing + header keamanan untuk project web
 └── src/                       # Frontend React
     ├── api/                   # Axios client + endpoint
     ├── context/AuthContext.jsx

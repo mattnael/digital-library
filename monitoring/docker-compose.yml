@@ -1,0 +1,44 @@
+name: digital-library-monitoring
+
+# Stack monitoring berdiri sendiri, tidak ada di compose aplikasi, supaya
+# folder ini tidak tercampur dengan kode yang di-deploy ke Vercel. Konfigurasi
+# produksi (Grafana Cloud) ada di docs/MONITORING-GRAFANA-CLOUD.md.
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    restart: unless-stopped
+    ports:
+      # Bind localhost saja: metrik bukan untuk konsumen publik.
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - library
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - library
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+# Bergabung ke jaringan compose aplikasi supaya target scrape api:3000 bisa
+# dijangkau; nyalakan dulu aplikasinya (docker compose up -d) di root repo.
+networks:
+  library:
+    external: true
+    name: digital-library_internal

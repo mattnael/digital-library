@@ -2,6 +2,8 @@ name: digital-library
 
 # Semua kredensial dan konfigurasi rahasia hidup di .env (gitignored) dan
 # disuntik utuh lewat env_file, file docker-compose tidak mengeja satu pun nilai rahasia.
+# Stack monitoring sudah dipisah ke monitoring/docker-compose.yml agar tidak
+# tercampur dengan kode yang di-deploy (Docker lokal vs Vercel).
 
 services:
   db:
@@ -53,43 +55,9 @@ services:
     networks:
       - internal
 
-  # Opsional: docker compose --profile monitoring up -d
-  prometheus:
-    image: prom/prometheus:v3.7.3
-    restart: unless-stopped
-    profiles:
-      - monitoring
-    ports:
-      # Bind localhost saja: metrik bukan untuk konsumen publik.
-      - "${PROMETHEUS_PORT:-9090}:9090"
-    volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus_data:/prometheus
-    networks:
-      - internal
-
-  grafana:
-    image: grafana/grafana:12.3.1
-    restart: unless-stopped
-    profiles:
-      - monitoring
-    env_file:
-      - .env
-    ports:
-      - "${GRAFANA_PORT:-3001}:3000"
-    volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - grafana_data:/var/lib/grafana
-    depends_on:
-      - prometheus
-    networks:
-      - internal
-
 volumes:
   pgdata:
   uploads:
-  prometheus_data:
-  grafana_data:
 
 networks:
   internal:
