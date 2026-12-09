@@ -1,14 +1,13 @@
-# Deploy Aplikasi ke Vercel (Frontend + API) dengan Database & Storage Supabase
+# Deploy ke Vercel — satu project untuk frontend + API, database & storage Supabase
 
 Panduan ini memindahkan aplikasi Laras dari Docker lokal ke platform gratis:
 
-| Komponen                  | Sebelumnya (Docker)        | Sekarang (cloud)                     |
-| ------------------------- | -------------------------- | ------------------------------------ |
-| Web (SPA React + proxy /api) | container `web` (nginx) | Vercel project **web**               |
-| API (Express 5)           | container `api`            | Vercel project **api** (serverless)  |
-| Database PostgreSQL       | container `db`             | Supabase (transaction pooler)        |
-| Berkas PDF/EPUB unggahan  | volume `uploads` di disk   | Supabase Storage (bucket private)    |
-| Monitoring                | `monitoring/` di Docker    | Grafana Cloud (panduan terpisah: [MONITORING-GRAFANA-CLOUD.md](MONITORING-GRAFANA-CLOUD.md)) |
+| Komponen                        | Sebelumnya (Docker)      | Sekarang (cloud)                       |
+| ------------------------------- | ------------------------ | -------------------------------------- |
+| Web (SPA React) **dan** API (Express) | container `web` + `api` | **Satu project Vercel** (frontend statis + serverless function) |
+| Database PostgreSQL             | container `db`           | Supabase (transaction pooler)          |
+| Berkas PDF/EPUB unggahan        | volume `uploads`         | Supabase Storage (bucket private)      |
+| Monitoring                      | `monitoring/` di Docker  | Grafana Cloud (panduan terpisah: [MONITORING-GRAFANA-CLOUD.md](MONITORING-GRAFANA-CLOUD.md)) |
 
 Mode Docker lokal **tetap jalan seperti biasa** (`docker compose up`) — semua
 penyesuaian di bawah ini otomatis: bila env Supabase kosong, berkas tetap ke
@@ -18,29 +17,35 @@ disk dan database tetap ke container `db`.
 
 ```
 [Browser]
-   │  https://<web>.vercel.app
+   │  https://<nama-app>.vercel.app  (satu domain untuk semuanya)
    ▼
-[web]  Vercel: hasil build Vite + rewrite /api (pengganti nginx)
-   │
-   ▼
-[api]  Vercel serverless: server/api/index.js (Express 5)
-   │                      │
-   ▼                      ▼
-[Supabase Postgres]   [Supabase Storage: bucket "dokumen" (private)]
- transaction pooler
- (port 6543)
+┌─ Vercel ──────────────────────────────────────────────┐
+│  /            → SPA React (hasil build Vite)          │
+│  /api/*       → serverless function (api/index.js,    │
+│                  Express 5)                           │
+│  /metrics     → function yang sama; di produksi wajib │
+│                  Bearer METRICS_TOKEN                 │
+└──────────────┬───────────────────────┬────────────────┘
+               ▼                       ▼
+    [Supabase Postgres]      [Supabase Storage:
+     transaction pooler       bucket "dokumen" (private)]
+     (port 6543)
 ```
 
-Tiga fakta Vercel yang menjadi alasan penyesuaian di panduan ini:
+Karena satu domain, cookie refresh token tetap *first-party* dan tidak perlu
+proxy antar project — tidak ada URL yang perlu diedit setelah deploy. File
+[`vercel.json`](../vercel.json) berisi routing internal + header keamanan dan
+tidak perlu disentuh sama sekali.
+
+Tiga fakta platform yang menjadi alasan penyesuaian di panduan ini:
 
 1. **Tidak ada proses yang hidup 24 jam** — kode jalan sebagai serverless
    function, jadi tidak ada `app.listen` dan tidak ada volume disk yang
    persisten; berkas unggahan wajib pindah ke object storage.
 2. **Batas request body 4.5 MB** — batas unggahan di Vercel diturunkan jadi
    4 MB (`MAX_UPLOAD_MB=4`). Docker lokal tetap boleh 25 MB.
-3. **Rewrite = reverse proxy** — nginx digantikan rewrite `/api` di
-   `vercel.json`, jadi browser tetap melihat satu domain: cookie refresh token
-   tetap first-party dan tidak perlu kaset SameSite=None.
+3. **nginx digantikan `vercel.json`** — SPA fallback, routing `/api`, dan
+   header keamanan diset di situ (dulu pekerjaan `nginx/conf.d/default.conf`).
 
 ---
 
@@ -58,9 +63,14 @@ git status                                  # pastikan bersih (tidak ada .env ik
 gh repo create digital-library-deploy --private --source . --remote origin --push
 ```
 
-Tanpa `gh`: buat repo kosong privat di github.com, lalu
-`git remote add origin https://github.com/<username>/digital-library-deploy.git`
-dan `git push -u origin main`.
+Tanpa `gh`: buat repo kosong privat di github.com (**New repository**, pilih
+**Private**, jangan tambahkan README/.gitignore — harus kosong), lalu:
+
+```bash
+git remote rename origin upstream
+git remote add origin https://github.com/<username>/digital-library-deploy.git
+git push -u origin main
+```
 
 `.env` sudah gitignored dan tidak akan ikut ke GitHub.
 
@@ -91,17 +101,14 @@ skema, satu bucket, dua kredensial.
    membuat banyak instance, tiap instance membawa pool sendiri; koneksi
    langsung (5432) cepat kehabisan slot, pooler dirancang untuk pola ini.
 
-## 3. Deploy API (project Vercel pertama)
+## 3. Deploy ke Vercel (sekali, satu project)
 
 1. Buka [vercel.com](https://vercel.com) → **Add New → Project** → import repo
    pribadi yang tadi dibuat.
-2. Sebelum menekan Deploy, atur dua hal ini:
-   - **Root Directory**: `server`
-   - **Framework Preset**: **Other** — wajib manual, karena folder `server/`
-     punya `Dockerfile` (untuk Docker lokal) dan Vercel kini bisa
-     mendeteksinya sebagai deployment container; kita memang sengaja mau
-     serverless Node, bukan container.
-3. **Environment Variables** (semua untuk Production + Preview):
+2. Vercel akan mendeteksi Vite otomatis (framework preset **Vite**) — biarkan.
+   **Tidak ada Root Directory atau build command yang perlu diubah**, dan
+   `vercel.json` di root tidak perlu disentuh.
+3. **Environment Variables** (untuk Production dan Preview):
 
    | Kunci                       | Nilai                                                        |
    | --------------------------- | ------------------------------------------------------------ |
@@ -111,7 +118,7 @@ skema, satu bucket, dua kredensial.
    | `DB_POOL_MAX`               | `3`                                                          |
    | `JWT_ACCESS_SECRET`         | string acak panjang: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
    | `COOKIE_SECURE`             | `true` (aplikasi disajikan lewat HTTPS)                      |
-   | `CORS_ORIGIN`               | URL web, mis. `https://digital-library-web.vercel.app` (boleh diisi belakangan setelah web jadi, lalu redeploy) |
+   | `CORS_ORIGIN`               | URL aplikasi, mis. `https://digital-library.vercel.app` (tanpa garis miring di akhir) |
    | `MAX_UPLOAD_MB`             | `4` (batas request body Vercel 4.5 MB)                       |
    | `SUPABASE_URL`              | `https://<ref>.supabase.co`                                  |
    | `SUPABASE_SERVICE_ROLE_KEY` | service_role secret dari langkah 2                           |
@@ -122,11 +129,17 @@ skema, satu bucket, dua kredensial.
    `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`ADMIN_NAME` tidak perlu di Vercel — seed
    dijalankan dari laptop (langkah 4).
 
-4. **Deploy**. Catat **Production URL** API (mis.
-   `https://digital-library-api.vercel.app`).
-5. **Cek cepat**:
-   - `https://<api-url>/api/health` → `{"status":"ok"}`
-   - `https://<api-url>/metrics` tanpa token → JSON 401 (proteksi berjalan)
+4. **Deploy**. Catat URL production-nya (mis.
+   `https://digital-library.vercel.app`) — dipakai juga untuk scrape job di
+   panduan monitoring.
+5. **Cek cepat** (ganti `<app>` dengan URL-mu):
+   - `https://<app>.vercel.app/` → landing page tampil
+   - `https://<app>.vercel.app/api/health` → `{"status":"ok"}`
+   - `https://<app>.vercel.app/metrics` tanpa token → JSON 401 (proteksi jalan)
+
+> Kalau nanti menambah dependency di `server/package.json`, tambahkan yang
+> sama di `package.json` root (dipakai function Vercel). Mode Docker tetap
+> membaca `server/package.json`.
 
 ## 4. Isi database + storage (seed sekali dari laptop)
 
@@ -154,39 +167,19 @@ bawaan `Admin12345` akan ditolak saat `NODE_ENV=production` — isi
 > akan menyambung ke Supabase (env file yang sama). Kalau mau kembali main
 > lokal, kosongkan lagi `DATABASE_URL`-nya.
 
-## 5. Deploy Web (project Vercel kedua)
-
-1. **Add New → Project** → import repo yang sama (bisa dua project dari satu
-   repo; yang membedakan hanya Root Directory).
-2. Root Directory: biarkan root repo; **Framework Preset**: Vite (terdeteksi
-   otomatis). Tidak ada environment variable yang wajib.
-3. Edit [`vercel.json`](../vercel.json) di root repo — ganti host placeholder
-   pada rewrite `/api` dengan URL API dari langkah 3:
-
-   ```json
-   {
-     "source": "/api/:path*",
-     "destination": "https://digital-library-api.vercel.app/api/:path*"
-   }
-   ```
-
-   Commit + push → Vercel otomatis redeploy. URL web yang jadi (mis.
-   `https://digital-library-web.vercel.app`) harus sama dengan nilai
-   `CORS_ORIGIN` di project API (tanpa garis miring di akhir).
-
-## 6. Verifikasi end-to-end
+## 5. Verifikasi end-to-end
 
 | Cek                                              | Harapan                          |
 | ------------------------------------------------ | -------------------------------- |
-| Buka URL web                                     | Landing page tampil              |
+| Buka URL aplikasi                                | Landing page tampil              |
 | Register → Login                                 | Masuk tanpa error                |
 | Katalog                                          | Konten contoh hasil seed tampil  |
 | Buka e-book (PDF contoh)                         | Pembaca PDF tampil (stream dari Supabase Storage, tetap auth-gated) |
 | Admin: tambah konten dengan PDF kecil (< 4 MB)   | Konten masuk & bisa dibuka       |
 | Chatbot                                          | Membalas (bila `GEMINI_API_KEY` diisi) |
-| DevTools → Cookies                               | `dl_rt` ada di domain web (first-party) |
+| DevTools → Cookies                               | `dl_rt` ada di domain aplikasi (first-party) |
 
-## 7. Batasan yang perlu kamu tahu (jujur)
+## 6. Batasan yang perlu kamu tahu (jujur)
 
 - **Unggahan maksimum ±4 MB** di Vercel (batas request body platform 4.5 MB);
   Docker lokal tetap 25 MB.
@@ -198,15 +191,14 @@ bawaan `Admin12345` akan ditolak saat `NODE_ENV=production` — isi
   agregat.
 - Kuota Hobby Vercel cukup untuk demo/penilaian, bukan untuk trafik produksi.
 
-## 8. Troubleshooting
+## 7. Troubleshooting
 
-| Gejala                                          | Sebab umum                                   | Solusi                                              |
-| ----------------------------------------------- | -------------------------------------------- | --------------------------------------------------- |
-| `/api/health` 500 saat pertama                   | env kurang atau skema belum dijalankan       | cek **Logs** di dashboard Vercel; jalankan SQL skema |
-| Semua request dari web gagal (DNS/404)          | placeholder URL API di `vercel.json` belum diganti | ganti host pada rewrite `/api`, push ulang    |
-| Login ditolak, console penuh CORS               | `CORS_ORIGIN` tidak persis sama dengan URL web | samakan persis (tanpa `/` akhir), redeploy API   |
-| Sesi hilang terus setelah 15 menit              | akses frontend langsung ke domain API (cross-site cookie) | selalu buka lewat domain web (rewrite)     |
-| Upload gagal 413                                 | berkas > 4.5 MB                              | kompres PDF atau set `MAX_UPLOAD_MB` lebih kecil    |
-| Upload gagal "Supabase Storage menolak unggahan"| bucket belum dibuat / nama beda / kunci anon terpakai | cek nama bucket dan pakai service_role    |
-| Koneksi DB: SSL/certificate error                | memakai host koneksi langsung                | pakai host `pooler.supabase.com` + `DB_SSL=true`    |
-| Build API terdeteksi sebagai container           | Framework Preset tidak diset                 | set **Other** di project API, redeploy              |
+| Gejala                                           | Sebab umum                                   | Solusi                                              |
+| ------------------------------------------------ | -------------------------------------------- | --------------------------------------------------- |
+| `/api/health` 500 saat pertama                    | env kurang atau skema belum dijalankan       | cek **Logs** di dashboard Vercel; jalankan SQL skema |
+| Login ditolak, console penuh CORS                 | `CORS_ORIGIN` tidak persis sama dengan URL aplikasi | samakan persis (tanpa `/` akhir), redeploy   |
+| Sesi hilang terus setelah 15 menit                | COOKIE_SECURE false / akses lewat URL yang berbeda | set `COOKIE_SECURE=true`, selalu buka domain yang sama |
+| Upload gagal 413                                  | berkas > 4.5 MB                              | kompres PDF atau set `MAX_UPLOAD_MB` lebih kecil    |
+| Upload gagal "Supabase Storage menolak unggahan"  | bucket belum dibuat / nama beda / kunci anon terpakai | cek nama bucket dan pakai service_role    |
+| Koneksi DB: SSL/certificate error                 | memakai host koneksi langsung                | pakai host `pooler.supabase.com` + `DB_SSL=true`    |
+| Landing page tampil tapi katalog kosong/error     | env Supabase belum lengkap                   | lengkapi `SUPABASE_*`, redeploy                     |

@@ -166,19 +166,18 @@ Semua di bawah `/api`, kecuali auth dan health. Selain `/api/auth/*`,
 ## Struktur
 
 ```
+├── api/index.js               # Titik masuk Vercel: Express jadi request handler
 ├── db/init/01-schema.sql      # Skema + fungsi list_contents/list_activity_logs
 ├── docs/                      # Panduan deploy Vercel + monitoring Grafana Cloud
 ├── nginx/                     # Konfigurasi reverse proxy + SPA (mode Docker)
 ├── monitoring/                # Prometheus + Grafana (compose terpisah, tidak ikut deploy)
 ├── server/                    # API Express
-│   ├── api/index.js           # Titik masuk Vercel (request handler)
-│   ├── vercel.json            # Routing Vercel untuk project API
 │   └── src/
 │       ├── middleware/        # auth, audit, rateLimit, upload, validate, errors
 │       ├── routes/            # auth, category, content, admin, chat
 │       ├── services/          # token (rotasi refresh), storage (disk/Supabase), content
 │       └── seed.js            # Seed awal idempoten (npm run seed untuk remote)
-├── vercel.json                # Routing + header keamanan untuk project web
+├── vercel.json                # Routing internal + header keamanan project Vercel
 └── src/                       # Frontend React
     ├── api/                   # Axios client + endpoint
     ├── context/AuthContext.jsx

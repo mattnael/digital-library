@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://ganti-dengan-url-api-anda.vercel.app/api/:path*"
+      "destination": "/api/index"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ],

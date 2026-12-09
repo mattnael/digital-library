@@ -7,22 +7,22 @@ Modelnya **sama persis dengan lokal** — masih *pull*:
 |              | Docker lokal                          | Grafana Cloud                                        |
 | ------------ | ------------------------------------- | ---------------------------------------------------- |
 | Prometheus   | container `prometheus`                | hosted Prometheus milik Grafana Cloud                |
-| Sumber metrik | scrape `api:3000/metrics`            | scrape `https://<api>.vercel.app/metrics` (publik)   |
+| Sumber metrik | scrape `api:3000/metrics`            | scrape `https://<app>.vercel.app/metrics` (publik)   |
 | Grafana      | container `grafana` (localhost:3001)  | web Grafana Cloud (login akun)                       |
 | Autentikasi  | tidak perlu (jaringan internal)       | **wajib**: bearer token `METRICS_TOKEN`              |
 
 Grafana Cloud memang menolak scrape job tanpa autentikasi — pas dengan prinsip
 repo: metrik bukan untuk konsumen publik. Itulah gunanya `METRICS_TOKEN` yang
-dibuat saat [deploy API](DEPLOY-VERCEL.md#3-deploy-api-project-vercel-pertama).
+dibuat saat [deploy](DEPLOY-VERCEL.md#3-deploy-ke-vercel-sekali-satu-project).
 
 ## Cara keduanya tersambung
 
 ```
 [Grafana Cloud: Prometheus hosted]
-     │  tiap 1 menit: GET https://<api>.vercel.app/metrics
+     │  tiap 1 menit: GET https://<app>.vercel.app/metrics
      │  header: Authorization: Bearer <METRICS_TOKEN>
      ▼
-[Vercel: api serverless]  —  prom-client merender text exposition
+[Vercel: serverless function]  —  prom-client merender text exposition
      │  (format Prometheus / OpenMetrics, hasil dari /metrics)
      ▼
 Hosted Prometheus menyimpan deret waktu → dashboard Grafana Cloud menggambar
@@ -35,7 +35,7 @@ URL `*.vercel.app` sudah memenuhinya) dan ber-bearer token.
 ## Prasyarat
 
 - Selesai [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md).
-- Catat dua nilai: **URL API** production dan **`METRICS_TOKEN`**.
+- Catat dua nilai: **URL aplikasi** production dan **`METRICS_TOKEN`**.
 
 ## 1. Buat akun & stack Grafana Cloud (free)
 
@@ -51,7 +51,7 @@ URL `*.vercel.app` sudah memenuhinya) dan ber-bearer token.
 2. Di halaman konfigurasi, **Create scrape job**:
    - **Job name**: `digital-library-api` — hanya huruf/angka/dash/underscore;
      nama ini jadi label `job=` di semua metrik.
-   - **URL**: `https://<api-url>.vercel.app/metrics` (harus HTTPS publik;
+   - **URL**: `https://<app>.vercel.app/metrics` (harus HTTPS publik;
      redirect tidak didukung, jadi pakai URL production langsung).
    - **Authentication**: **Bearer token** → isi `METRICS_TOKEN`
      (tanpa awalan `Bearer`).
@@ -62,7 +62,7 @@ URL `*.vercel.app` sudah memenuhinya) dan ber-bearer token.
    Overview*.
 
 > Kalau test connection gagal: bukti cepatnya dari laptop —
-> `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://<api-url>/metrics`
+> `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://<app>.vercel.app/metrics`
 > harus mengembalikan teks metrik (bukan 401/HTML).
 
 ## 3. Verifikasi data masuk
