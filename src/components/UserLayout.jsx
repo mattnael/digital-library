@@ -23,7 +23,7 @@ export default function UserLayout({ children }) {
           <div className="p-1.5 bg-[#133227] text-white rounded-md">
             <BookOpen className="w-5 h-5" />
           </div>
-          <span className="text-xl font-serif font-bold text-stone-900 tracking-tight">Project Title</span>
+          <span className="text-xl font-serif font-bold text-stone-900 tracking-tight">Laras</span>
         </div>
 
         {/* User profile & SignOut */}

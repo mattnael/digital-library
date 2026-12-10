@@ -27,7 +27,7 @@ export default function AdminLayout({ children }) {
           <div className="p-1.5 bg-[#133227] text-white rounded-md">
             <BookOpen className="w-5 h-5" />
           </div>
-          <span className="text-xl font-serif font-bold text-stone-900 tracking-tight">Project Title</span>
+          <span className="text-xl font-serif font-bold text-stone-900 tracking-tight">Laras</span>
           <span className="bg-[#e5ede9] text-[#133227] text-[10px] font-bold px-2.5 py-0.5 rounded uppercase tracking-wider">
             ADMIN
           </span>
