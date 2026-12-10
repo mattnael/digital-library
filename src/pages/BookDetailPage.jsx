@@ -134,7 +134,7 @@ export default function BookDetailPage() {
 
               <div className="bg-[#eef3f0] border border-stone-200/80 rounded-3xl p-8 shadow-sm space-y-3 flex flex-col justify-between">
                 <div>
-                  <h4 className="font-serif font-bold text-stone-900 text-base">Siap dibaca di Project Title</h4>
+                  <h4 className="font-serif font-bold text-stone-900 text-base">Siap dibaca di Laras</h4>
                   <p className="text-xs text-stone-600 mt-2 leading-relaxed">
                     Pilih format PDF atau EPUB pada pembaca. Gunakan navigasi bab dan halaman untuk membaca sesuai kebutuhan Anda.
                   </p>
